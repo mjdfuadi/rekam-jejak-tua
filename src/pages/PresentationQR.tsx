@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Mic, Smartphone, Users, House } from 'lucide-react';
+import { Mic, Smartphone, Users, House, TreeDeciduous } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import type { VoiceStory } from '../types/archive';
 import type { EntryRole } from './WelcomeRole';
@@ -85,6 +85,13 @@ export function PresentationQR({ onSelectRoleDirect }: PresentationQRProps) {
           </p>
         </div>
 
+        <div className="flex flex-col items-end gap-3">
+        <a
+          href="/?view=pohon"
+          className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-charcoal px-5 text-[16px] font-bold text-cream shadow-page transition hover:bg-charcoal/85"
+        >
+          <TreeDeciduous className="h-5 w-5" /> Lihat Pohon Tutur
+        </a>
         <dl className="flex gap-3">
           {statItems.map(({ label, value, icon: Icon }) => (
             <div key={label} className="min-w-[120px] rounded-[18px] border border-line bg-card px-5 py-4 shadow-page">
@@ -95,6 +102,7 @@ export function PresentationQR({ onSelectRoleDirect }: PresentationQRProps) {
             </div>
           ))}
         </dl>
+        </div>
       </header>
 
       <div className="mt-7 grid gap-8 lg:grid-cols-[1fr_1fr_1.1fr]">

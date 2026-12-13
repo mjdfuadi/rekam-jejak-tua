@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { lazy, Suspense, useEffect, useState, useCallback } from 'react';
 import { supabase } from './lib/supabaseClient';
 import type { Participant, VoiceStory } from './types/archive';
 import { WelcomeRole, type EntryRole } from './pages/WelcomeRole';
@@ -6,6 +6,13 @@ import { EyangHome } from './pages/EyangHome';
 import { FamilyFeed } from './pages/FamilyFeed';
 import { PresentationQR } from './pages/PresentationQR';
 import { SplashTutur } from './components/tutur/SplashTutur';
+
+// Pohon 3D hanya diunduh di layar proyektor, bukan di ponsel peserta.
+const TreeView = lazy(() => import('./pages/TreeView'));
+
+function isTreeView(): boolean {
+  return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'pohon';
+}
 
 interface SavedSession {
   participant: Participant;
@@ -24,6 +31,23 @@ function parseRoleFromUrl(): EntryRole | null {
 }
 
 export function App() {
+  if (isTreeView()) {
+    return (
+      <Suspense
+        fallback={
+          <div className="fixed inset-0 flex items-center justify-center bg-[#04121b] font-hand text-[40px] text-[#eaffd2]">
+            Menumbuhkan pohon…
+          </div>
+        }
+      >
+        <TreeView />
+      </Suspense>
+    );
+  }
+  return <RoleApp />;
+}
+
+function RoleApp() {
   const [urlRole, setUrlRole] = useState<EntryRole | null>(() => parseRoleFromUrl());
   const [showQRBoard, setShowQRBoard] = useState<boolean>(() => !parseRoleFromUrl());
   const [session, setSession] = useState<SavedSession | null>(() => {

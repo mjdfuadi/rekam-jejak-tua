@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { LogOut, UserPlus } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Participant, VoiceStory } from '../../types/archive';
+import { buildLineage } from '../../lib/lineage';
 import { BackLink, Chip, EmptyNote, HandTitle, ListRow, Page, PrimaryButton, Screen, SectionLabel } from './ui';
 
 type InviteRole = 'eyang' | 'keluarga';
@@ -33,9 +34,16 @@ export function FamilyTreeScreen({
   );
 
   const countFor = (m: Participant) => stories.filter((s) => s.sender_id === m.id).length;
+  const lineage = buildLineage(members);
+  const nameById = new Map(members.map((m) => [m.id, m.display_name]));
+  const cucuLabel = (m: Participant) => {
+    const parentId = lineage.parentOf.get(m.id);
+    const parentName = parentId ? nameById.get(parentId) : undefined;
+    return parentName ? `Cucu · anak dari ${parentName}` : 'Cucu';
+  };
   const you = (m: Participant) => (m.id === participant.id ? ' (Anda)' : '');
 
-  const groups: { label: string; people: Participant[]; describe: (i: number) => string }[] = [
+  const groups: { label: string; people: Participant[]; describe: (i: number, m: Participant) => string }[] = [
     {
       label: participant.role === 'eyang' ? 'Pasangan' : 'Eyang',
       people: members.filter((m) => m.role === 'eyang' && (participant.role !== 'eyang' || m.id !== participant.id)),
@@ -49,7 +57,7 @@ export function FamilyTreeScreen({
     {
       label: 'Cucu',
       people: members.filter((m) => m.role === 'cucu'),
-      describe: () => 'Cucu',
+      describe: (_i, m) => cucuLabel(m),
     },
   ];
 
@@ -105,7 +113,7 @@ export function FamilyTreeScreen({
               <ListRow
                 key={m.id}
                 title={`${m.display_name}${you(m)}`}
-                subtitle={`${group.describe(i)} · ${countFor(m)} rekaman`}
+                subtitle={`${group.describe(i, m)} · ${countFor(m)} rekaman`}
                 onClick={() => onOpenMember(m)}
               />
             ))

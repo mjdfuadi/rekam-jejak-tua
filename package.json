@@ -1,5 +1,5 @@
 {
-  "name": "rekam-jejak-tetua",
+  "name": "tutur",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -14,7 +14,8 @@
     "lucide-react": "^1.88.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "vara": "^1.4.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

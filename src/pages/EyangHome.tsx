@@ -1,18 +1,17 @@
-import { useState, useMemo } from 'react';
-import {
-  Mic,
-  Compass,
-  BookOpen,
-  HelpCircle,
-  Feather,
-  Users,
-  LogOut,
-  Sparkles,
-} from 'lucide-react';
-import type { Participant, StoryTopic, VoiceStory } from '../types/archive';
-import { TOPIC_PROMPTS, uploadAndSaveVoiceStory } from '../lib/matchmaker';
-import { VoiceRecorderModal } from '../components/VoiceRecorderModal';
-import { AudioPlayerCard } from '../components/AudioPlayerCard';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { BookOpen, CircleQuestionMark, Clock, House, MessageCircle } from 'lucide-react';
+import type { Participant, VoiceStory } from '../types/archive';
+import { uploadAndSaveVoiceStory } from '../lib/matchmaker';
+import { decadePrompt, eyangJournalStories } from '../lib/tuturContent';
+import { TuturNavbar, type NavItem } from '../components/tutur/TuturNavbar';
+import { RecordScreen, type RecordRequest, type RecordResult } from '../components/tutur/RecordScreen';
+import { TimelineScreen } from '../components/tutur/TimelineScreen';
+import { LessonsScreen } from '../components/tutur/LessonsScreen';
+import { FamilyTreeScreen } from '../components/tutur/FamilyTreeScreen';
+import { StoryListScreen } from '../components/tutur/StoryListScreen';
+import { PrimaryButton, Toast } from '../components/tutur/ui';
+import { BerandaScreen } from './eyang/BerandaScreen';
+import { TanyaScreen } from './eyang/TanyaScreen';
 
 interface EyangHomeProps {
   participant: Participant;
@@ -23,32 +22,13 @@ interface EyangHomeProps {
   onStorySaved: () => void;
 }
 
-const TOPIC_CARDS: {
-  topic: Exclude<StoryTopic, 'Balasan'>;
-  desc: string;
-  icon: typeof Compass;
-}[] = [
-  {
-    topic: 'Perjalanan Eyang',
-    desc: 'Kampung halaman & masa muda',
-    icon: Compass,
-  },
-  {
-    topic: 'Pelajaran Hidup',
-    desc: 'Petuah & nilai untuk anak cucu',
-    icon: BookOpen,
-  },
-  {
-    topic: 'Tanya Eyang',
-    desc: 'Jawab rasa penasaran keluarga',
-    icon: HelpCircle,
-  },
-  {
-    topic: 'Cerita Bebas',
-    desc: 'Kenangan apa saja hari ini',
-    icon: Feather,
-  },
-];
+type Tab = 'beranda' | 'linimasa' | 'pelajaran' | 'tanya';
+
+type SubScreen =
+  | { name: 'buku' }
+  | { name: 'pohon' }
+  | { name: 'anggota'; member: Participant }
+  | { name: 'balasan' };
 
 export function EyangHome({
   participant,
@@ -58,192 +38,247 @@ export function EyangHome({
   onLeave,
   onStorySaved,
 }: EyangHomeProps) {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [activeTopic, setActiveTopic] = useState<StoryTopic>('Cerita Bebas');
-  const [activePrompt, setActivePrompt] = useState('');
-  const [activeTargetName, setActiveTargetName] = useState<string | null>(null);
-  const [replyParentId, setReplyParentId] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('beranda');
+  const [sub, setSub] = useState<SubScreen | null>(null);
+  const [record, setRecord] = useState<RecordRequest | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const youngerMembers = useMemo(
-    () => members.filter((m) => m.role !== 'eyang' && !m.display_name.includes('(Contoh Arsip)')),
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab, sub, record]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const visibleMembers = useMemo(
+    () => members.filter((m) => !m.display_name.includes('(Contoh Arsip)')),
     [members]
   );
 
-  // Pilih satu cucu/anak secara acak di keluarga ini sebagai penerima cerita utama
+  /** Penerima bawaan cerita Eyang: anggota muda yang paling baru bergabung. */
   const featuredYounger = useMemo(() => {
-    if (youngerMembers.length === 0) return null;
-    return youngerMembers[Math.floor(Math.random() * youngerMembers.length)];
-  }, [youngerMembers]);
+    const younger = visibleMembers.filter((m) => m.role !== 'eyang');
+    return younger.length > 0 ? younger[younger.length - 1] : null;
+  }, [visibleMembers]);
 
-  const openNewStoryModal = (
-    topic: Exclude<StoryTopic, 'Balasan'>,
-    customPrompt?: string,
-    target?: string | null
-  ) => {
-    const prompts = TOPIC_PROMPTS[topic];
-    const pickedPrompt =
-      customPrompt || prompts[Math.floor(Math.random() * prompts.length)];
+  const journal = useMemo(() => eyangJournalStories(stories), [stories]);
 
-    setActiveTopic(topic);
-    setActivePrompt(pickedPrompt);
-    setActiveTargetName(target !== undefined ? target : featuredYounger?.display_name || null);
-    setReplyParentId(null);
-    setModalOpen(true);
+  /** Pertanyaan dari anak/cucu yang belum dijawab Eyang, terlama lebih dulu. */
+  const pendingQuestions = useMemo(() => {
+    const answered = new Set(
+      stories.filter((s) => s.sender_role === 'eyang' && s.parent_story_id).map((s) => s.parent_story_id)
+    );
+    return stories
+      .filter((s) => !s.parent_story_id && s.sender_role !== 'eyang' && s.topic === 'Tanya Eyang' && !answered.has(s.id))
+      .reverse();
+  }, [stories]);
+
+  const familyReplies = useMemo(
+    () => stories.filter((s) => s.parent_story_id && s.sender_role !== 'eyang'),
+    [stories]
+  );
+
+  const storyById = useMemo(() => new Map(stories.map((s) => [s.id, s])), [stories]);
+
+  const changeTab = (next: Tab) => {
+    setTab(next);
+    setSub(null);
   };
 
-  const handleReplyClick = (story: VoiceStory) => {
-    setActiveTopic('Balasan');
-    setActivePrompt(`Tanggapan untuk ${story.sender_name}: ${story.question_prompt || ''}`);
-    setActiveTargetName(story.sender_name);
-    setReplyParentId(story.id);
-    setModalOpen(true);
-  };
-
-  const handleSaveAudio = async (
-    audioBlob: Blob,
-    durationSec: number,
-    customPrompt: string
-  ) => {
+  const handleSave = async (result: RecordResult) => {
+    if (!record) return;
     await uploadAndSaveVoiceStory({
       familyId: participant.family_id,
       senderId: participant.id,
       senderName: participant.display_name,
       senderRole: 'eyang',
-      targetName: activeTargetName,
-      topic: activeTopic,
-      questionPrompt: customPrompt,
-      audioBlob,
-      durationSec,
-      parentStoryId: replyParentId,
+      targetName: record.targetName !== undefined ? record.targetName : featuredYounger?.display_name ?? null,
+      topic: result.topic,
+      questionPrompt: result.prompt,
+      audioBlob: result.audioBlob,
+      durationSec: result.durationSec,
+      parentStoryId: record.parentStoryId ?? null,
+      eventYear: result.eventYear,
+      tag: result.tag,
     });
     onStorySaved();
+    setRecord(null);
+    setToast('Cerita tersimpan. Terima kasih, Eyang.');
   };
 
-  const rootStories = stories.filter((s) => !s.parent_story_id);
+  const startStory = () =>
+    setRecord({ title: 'Pilih topik, atau bercerita bebas', chips: 'topics', askYear: true });
+
+  const answerQuestion = (text: string, story: VoiceStory | null) =>
+    setRecord({
+      title: 'Jawab pertanyaan',
+      prompt: text,
+      promptLabel: story ? `Pertanyaan dari ${story.sender_name}` : 'Pertanyaan pembuka',
+      topic: story ? 'Balasan' : 'Tanya Eyang',
+      parentStoryId: story?.id ?? null,
+      targetName: story?.sender_name ?? 'Anak & Cucu',
+      // Jawaban mewarisi nilai & tahun dari pertanyaan (mis. "Minta Eyang bercerita tentang sabar").
+      tag: story?.tag ?? null,
+      eventYear: story?.event_year ?? null,
+      askYear: true,
+    });
+
+  const respondToReply = (story: VoiceStory) =>
+    setRecord({
+      title: 'Tanggapi balasan',
+      prompt: `Tanggapan untuk ${story.sender_name}`,
+      promptLabel: story.question_prompt ? `“${story.question_prompt}”` : 'Balasan keluarga',
+      topic: 'Balasan',
+      parentStoryId: story.parent_story_id ?? story.id,
+      targetName: story.sender_name,
+    });
+
+  const respondButton = (story: VoiceStory) => (
+    <PrimaryButton
+      size="sm"
+      fit
+      onClick={() => respondToReply(story)}
+      icon={<MessageCircle className="h-5 w-5" strokeWidth={2.4} />}
+    >
+      Tanggapi
+    </PrimaryButton>
+  );
+
+  const navItems: NavItem<Tab>[] = [
+    { id: 'beranda', label: 'Beranda', icon: House },
+    { id: 'linimasa', label: 'Linimasa', icon: Clock },
+    { id: 'pelajaran', label: 'Pelajaran', icon: BookOpen },
+    { id: 'tanya', label: 'Tanya', icon: CircleQuestionMark, badge: pendingQuestions.length },
+  ];
+
+  let screen: ReactNode;
+
+  if (record) {
+    screen = <RecordScreen request={record} onBack={() => setRecord(null)} onSave={handleSave} />;
+  } else if (sub?.name === 'buku') {
+    screen = (
+      <StoryListScreen
+        title="Buku Kenangan"
+        subtitle="Semua cerita yang sudah Eyang rekam."
+        stories={journal}
+        emptyText="Belum ada rekaman. Ketuk Mulai bercerita di Beranda."
+        onBack={() => setSub(null)}
+      />
+    );
+  } else if (sub?.name === 'pohon') {
+    screen = (
+      <FamilyTreeScreen
+        participant={participant}
+        members={visibleMembers}
+        stories={stories}
+        familyName={familyName}
+        onBack={() => setSub(null)}
+        onOpenMember={(member) => setSub({ name: 'anggota', member })}
+        onLeave={onLeave}
+      />
+    );
+  } else if (sub?.name === 'anggota') {
+    const member = sub.member;
+    screen = (
+      <StoryListScreen
+        title={member.display_name}
+        subtitle="Rekaman yang pernah dikirim."
+        stories={stories.filter((s) => s.sender_id === member.id)}
+        emptyText={`${member.display_name} belum mengirim rekaman.`}
+        onBack={() => setSub({ name: 'pohon' })}
+        renderAction={member.role === 'eyang' ? undefined : respondButton}
+      />
+    );
+  } else if (sub?.name === 'balasan') {
+    screen = (
+      <StoryListScreen
+        title="Balasan keluarga"
+        subtitle="Tanggapan anak & cucu atas cerita Eyang."
+        stories={familyReplies}
+        emptyText="Belum ada balasan dari anak & cucu."
+        onBack={() => setSub(null)}
+        renderAction={respondButton}
+        renderContext={(s) => {
+          const parent = s.parent_story_id ? storyById.get(s.parent_story_id) : undefined;
+          return parent?.question_prompt ? `Untuk cerita: ${parent.question_prompt}` : undefined;
+        }}
+      />
+    );
+  } else if (tab === 'linimasa') {
+    screen = (
+      <TimelineScreen
+        stories={journal}
+        subtitle="Semua cerita Eyang, tersusun menurut tahun."
+        emptyDecadeLabel="Ceritakan masa ini"
+        onEmptyDecade={(decade) =>
+          setRecord({
+            title: `Tahun ${decade}an`,
+            prompt: decadePrompt(decade),
+            topic: 'Perjalanan Eyang',
+            eventYear: decade,
+          })
+        }
+      />
+    );
+  } else if (tab === 'pelajaran') {
+    screen = (
+      <LessonsScreen
+        mode="eyang"
+        stories={journal}
+        onChanged={onStorySaved}
+        onRecordValue={(value) =>
+          setRecord({
+            title: `Cerita tentang ${value.label.toLowerCase()}`,
+            prompt: value.prompt,
+            topic: 'Pelajaran Hidup',
+            tag: value.id,
+            askYear: true,
+          })
+        }
+        onCorrect={(story) =>
+          setRecord({
+            title: 'Perbaiki pelajaran',
+            prompt: 'Bagaimana seharusnya pelajaran ini dituliskan?',
+            promptLabel: story.summary ? `“${story.summary}”` : 'Pelajaran',
+            topic: 'Balasan',
+            parentStoryId: story.id,
+            targetName: null,
+          })
+        }
+      />
+    );
+  } else if (tab === 'tanya') {
+    screen = (
+      <TanyaScreen
+        questions={pendingQuestions}
+        replyCount={familyReplies.length}
+        onAnswer={answerQuestion}
+        onOpenReplies={() => setSub({ name: 'balasan' })}
+      />
+    );
+  } else {
+    screen = (
+      <BerandaScreen
+        displayName={participant.display_name}
+        familyName={familyName}
+        pendingCount={pendingQuestions.length}
+        storyCount={journal.length}
+        onStartStory={startStory}
+        onOpenQuestions={() => changeTab('tanya')}
+        onOpenBuku={() => setSub({ name: 'buku' })}
+        onOpenPohon={() => setSub({ name: 'pohon' })}
+      />
+    );
+  }
 
   return (
-    <div className="mx-auto min-h-screen max-w-md px-5 pb-16 pt-6">
-      {/* Header Ruang Keluarga */}
-      <header className="flex items-center justify-between">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-sage/15 px-3 py-1 text-xs font-semibold text-sage">
-            <Users className="h-3.5 w-3.5" />
-            {familyName} ({members.filter((m) => !m.display_name.includes('(Contoh Arsip)')).length}{' '}
-            anggota)
-          </span>
-          <h1 className="mt-2 text-2xl font-bold text-charcoal">
-            Selamat pagi, {participant.display_name}
-          </h1>
-        </div>
-        <button
-          onClick={onLeave}
-          className="rounded-full border border-charcoal/15 bg-paper p-2.5 text-charcoal/60 hover:text-charcoal"
-          title="Keluar / Ganti Peran"
-        >
-          <LogOut className="h-4 w-4" />
-        </button>
-      </header>
-
-      {/* Kartu Pertanyaan Acak dari Anak / Cucu */}
-      <section className="mt-5 rounded-3xl border border-terracotta/25 bg-terracotta/10 p-5">
-        <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-terracotta">
-          <Sparkles className="h-4 w-4" />
-          <span>
-            {featuredYounger
-              ? `${featuredYounger.role === 'cucu' ? 'Cucu' : 'Anak'} ${featuredYounger.display_name} bertanya:`
-              : 'Pertanyaan Pembuka untuk Eyang:'}
-          </span>
-        </div>
-        <p className="mt-2 text-lg font-bold leading-snug text-charcoal">
-          “Di mana Eyang tumbuh waktu kecil dan permainan apa yang paling Eyang sukai?”
-        </p>
-        <button
-          type="button"
-          onClick={() =>
-            openNewStoryModal(
-              'Tanya Eyang',
-              'Di mana Eyang tumbuh waktu kecil dan permainan apa yang paling Eyang sukai?',
-              featuredYounger?.display_name || 'Anak & Cucu'
-            )
-          }
-          className="mt-4 inline-flex items-center gap-2 rounded-full bg-terracotta px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-terracotta/90"
-        >
-          <Mic className="h-4 w-4" />
-          <span>Jawab Pertanyaan Ini</span>
-        </button>
-      </section>
-
-      {/* Tombol Utama Mulai Bercerita */}
-      <div className="mt-5">
-        <button
-          type="button"
-          onClick={() => openNewStoryModal('Cerita Bebas')}
-          className="flex w-full items-center justify-center gap-3 rounded-3xl bg-charcoal py-4 text-base font-bold text-cream shadow-md transition hover:bg-charcoal/90"
-        >
-          <Mic className="h-5 w-5 text-terracotta" />
-          <span>Mulai Bercerita Bebas</span>
-        </button>
-      </div>
-
-      {/* Pilihan Topik Cerita (Sesuai Wireframe) */}
-      <section className="mt-6">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-charcoal/70">
-          Pilih Topik Cerita
-        </h2>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          {TOPIC_CARDS.map(({ topic, desc, icon: Icon }) => (
-            <button
-              key={topic}
-              type="button"
-              onClick={() => openNewStoryModal(topic)}
-              className="flex flex-col items-start rounded-3xl border border-charcoal/10 bg-paper p-4 text-left transition hover:border-terracotta/40 hover:bg-paper/80"
-            >
-              <div className="rounded-2xl bg-cream p-2.5 text-terracotta shadow-xs">
-                <Icon className="h-5 w-5" />
-              </div>
-              <span className="mt-3 text-sm font-bold text-charcoal">{topic}</span>
-              <span className="mt-0.5 text-xs leading-snug text-charcoal/65">{desc}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Daftar Rekaman Cerita & Balasan Keluarga */}
-      <section className="mt-8">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-charcoal/70">
-          Cerita Eyang & Balasan Keluarga ({rootStories.length})
-        </h2>
-        <div className="mt-3 space-y-4">
-          {rootStories.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-charcoal/20 p-6 text-center text-sm text-charcoal/60">
-              Belum ada rekaman suara. Tekan tombol <strong>Mulai Bercerita</strong> di atas untuk
-              mengirim suara pertama Eyang ke ponsel anak cucu.
-            </div>
-          ) : (
-            rootStories.map((story) => (
-              <AudioPlayerCard
-                key={story.id}
-                story={story}
-                replies={stories.filter((r) => r.parent_story_id === story.id)}
-                currentRole="eyang"
-                currentUserName={participant.display_name}
-                onReplyClick={handleReplyClick}
-                onCorrectionSubmit={async () => {}}
-              />
-            ))
-          )}
-        </div>
-      </section>
-
-      <VoiceRecorderModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        topic={activeTopic}
-        promptText={activePrompt}
-        targetName={activeTargetName}
-        senderRole="eyang"
-        onSaveAudio={handleSaveAudio}
-      />
+    <div className="min-h-screen">
+      {screen}
+      {!record && <TuturNavbar items={navItems} active={tab} onChange={changeTab} />}
+      <Toast message={toast} />
     </div>
   );
 }

@@ -35,4 +35,9 @@ export interface VoiceStory {
   parent_story_id: string | null;
   correction_note: string | null;
   created_at: string;
+  /** Kolom dari migrasi 001; bisa tidak ada bila migrasi belum dijalankan. */
+  event_year?: number | null;
+  tag?: string | null;
+  summary?: string | null;
+  summary_confirmed?: boolean | null;
 }

@@ -1,32 +1,58 @@
-# React + TypeScript + Vite
+# Tutur — cerita yang diwariskan
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Tutur adalah prototipe arsip suara lintas generasi. Eyang merekam kisah hidupnya dengan suara; anak dan cucu mendengarkan, mengirim pertanyaan, melengkapi tahun kejadian, dan menuliskan pelajaran hidup yang kemudian diperiksa Eyang.
 
-Currently, two official plugins are available:
+Prototipe ini dirancang untuk **demo di depan audiens**: layar presentasi menampilkan dua kode QR, penonton memindainya dengan ponsel, dan langsung masuk ke ruang keluarga acak.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Alur demo
 
-## React Compiler
+1. Buka aplikasi **tanpa** `?role=` di laptop/proyektor → **layar presentasi** dengan dua QR:
+   - **Eyang** → `/?role=eyang`
+   - **Keluarga** → `/?role=keluarga` (lalu memilih *Saya anak* / *Saya cucu*)
+2. Setiap ponsel yang memindai melihat **splash tulisan tangan** "Tutur", lalu layar selamat datang (nama sudah terisi, cukup ketuk **Masuk**).
+3. Pengguna dipasangkan otomatis ke ruang keluarga (maks. 1 Eyang, 2 anak, 2 cucu per keluarga).
+4. Layar presentasi menampilkan statistik dan **cerita yang baru masuk** secara langsung (diperbarui tiap 5 detik).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Eyang | Keluarga (anak & cucu) |
+| --- | --- |
+| **Beranda** – mulai bercerita, pertanyaan yang menunggu | **Beranda** – tanya Eyang, status pertanyaanmu, cerita terbaru |
+| **Linimasa** – cerita per dekade, isi masa yang kosong | **Linimasa** – lengkapi/ubah tahun, minta Eyang bercerita |
+| **Pelajaran** – periksa ringkasan keluarga, *Sudah benar* / *Perbaiki* | **Pelajaran** – tulis pelajaran satu kalimat, dengar koreksi Eyang |
+| **Tanya** – jawab pertanyaan anak & cucu dengan suara | **Keluarga** – pohon keluarga & undangan QR |
 
-## Expanding the Oxlint configuration
+## Menjalankan secara lokal
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Buat `.env.local`:
+
+```
+VITE_SUPABASE_URL=...
+VITE_SUPABASE_ANON_KEY=...
+```
+
+### Database (wajib, sekali saja)
+
+Jalankan [`supabase/migrations/001_tutur_story_metadata.sql`](supabase/migrations/001_tutur_story_metadata.sql) di **Supabase Dashboard → SQL Editor**. Migrasi ini menambah kolom `event_year`, `tag`, `summary`, dan `summary_confirmed` pada tabel `voice_stories` untuk Linimasa dan Pelajaran hidup.
+
+Tabel yang dipakai: `families`, `participants`, `voice_stories`, dan bucket storage publik `voice-notes`.
+
+## Hari demo: wajib HTTPS
+
+Browser ponsel hanya mengizinkan mikrofon di **HTTPS**, jadi `npm run dev -- --host` lewat Wi-Fi lokal tidak bisa merekam. Deploy ke Vercel atau Netlify (gratis), isi dua variabel Supabase di atas sebagai environment variable, lalu buka layar presentasi dari URL tersebut. QR otomatis memakai alamat situs yang sedang dibuka.
+
+Jika mikrofon tetap tidak tersedia, setiap layar rekam punya tombol **Gunakan simulasi suara (demo)**.
+
+## Struktur
+
+- `src/App.tsx` – splash, layar presentasi, selamat datang, dan pemilihan aplikasi per peran
+- `src/pages/EyangHome.tsx`, `src/pages/eyang/` – aplikasi Eyang
+- `src/pages/FamilyFeed.tsx`, `src/pages/keluarga/` – aplikasi anak & cucu
+- `src/components/tutur/` – komponen bersama (rekam, linimasa, pelajaran, pohon keluarga, splash, UI jurnal)
+- `src/lib/matchmaker.ts` – akses Supabase (bergabung, unggah suara, ubah tahun/pelajaran)
+- `src/lib/tuturContent.ts` – topik, nilai hidup, dekade, dan pembantu format
+
+Splash memakai [Vara.js](https://github.com/akzhy/Vara) dengan font *Satisfy* (Apache 2.0) yang disimpan lokal di `public/fonts/`.

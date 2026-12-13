@@ -143,10 +143,11 @@ export async function joinRandomFamilyPod(
           senderRole: 'eyang',
           targetName: participant.display_name,
           topic: 'Perjalanan Eyang',
-          questionPrompt:
-            'Pertama kali ke Jakarta tahun 1972 (Ketuk Usulkan Koreksi untuk mencoba fitur edit)',
+          questionPrompt: 'Pertama kali merantau ke Jakarta',
           audioBlob: createDemoChimeBlob(4),
           durationSec: 4,
+          eventYear: 1972,
+          tag: 'sabar',
         });
       }
     } catch (seedErr) {
@@ -168,6 +169,17 @@ interface SaveStoryParams {
   audioBlob: Blob;
   durationSec: number;
   parentStoryId?: string | null;
+  /** Tahun kejadian (dekade seperti 1970, atau tahun tepat). */
+  eventYear?: number | null;
+  /** Id chip topik atau nilai hidup, mis. 'masa-kecil' atau 'sabar'. */
+  tag?: string | null;
+}
+
+const MIGRATION_HINT =
+  'Kolom baru belum ada di database. Jalankan supabase/migrations/001_tutur_story_metadata.sql di Supabase SQL Editor.';
+
+function isMissingColumnError(message: string | undefined): boolean {
+  return Boolean(message && /column|schema cache/i.test(message));
 }
 
 export async function uploadAndSaveVoiceStory(params: SaveStoryParams): Promise<VoiceStory> {
@@ -189,9 +201,14 @@ export async function uploadAndSaveVoiceStory(params: SaveStoryParams): Promise<
 
   const { data: urlData } = supabase.storage.from('voice-notes').getPublicUrl(filePath);
 
+  const metadata: Record<string, unknown> = {};
+  if (params.eventYear != null) metadata.event_year = params.eventYear;
+  if (params.tag) metadata.tag = params.tag;
+
   const { data: story, error: dbError } = await supabase
     .from('voice_stories')
     .insert({
+      ...metadata,
       family_id: params.familyId,
       sender_id: params.senderId,
       sender_name: params.senderName,
@@ -206,18 +223,34 @@ export async function uploadAndSaveVoiceStory(params: SaveStoryParams): Promise<
     .select()
     .single();
 
-  if (dbError || !story) throw new Error('Gagal menyimpan metadata cerita');
+  if (dbError || !story) {
+    throw new Error(
+      isMissingColumnError(dbError?.message) ? MIGRATION_HINT : 'Gagal menyimpan metadata cerita'
+    );
+  }
   return story as VoiceStory;
 }
 
-export async function submitStoryCorrection(
-  storyId: string,
-  correctionNote: string
-): Promise<void> {
-  const { error } = await supabase
-    .from('voice_stories')
-    .update({ correction_note: correctionNote.trim() })
-    .eq('id', storyId);
+async function updateStory(storyId: string, values: Record<string, unknown>, failMessage: string) {
+  const { error } = await supabase.from('voice_stories').update(values).eq('id', storyId);
+  if (error) throw new Error(isMissingColumnError(error.message) ? MIGRATION_HINT : failMessage);
+}
 
-  if (error) throw new Error('Gagal mengirim usulan koreksi');
+/** Keluarga memperbaiki tahun kejadian sebuah cerita. */
+export function updateStoryYear(storyId: string, year: number | null): Promise<void> {
+  return updateStory(storyId, { event_year: year }, 'Gagal menyimpan tahun cerita');
+}
+
+/** Keluarga menuliskan pelajaran satu kalimat; Eyang perlu memeriksanya lagi. */
+export function saveLessonSummary(storyId: string, summary: string): Promise<void> {
+  return updateStory(
+    storyId,
+    { summary: summary.trim() || null, summary_confirmed: false },
+    'Gagal menyimpan pelajaran'
+  );
+}
+
+/** Eyang menyatakan ringkasan pelajaran sudah benar. */
+export function confirmLessonSummary(storyId: string): Promise<void> {
+  return updateStory(storyId, { summary_confirmed: true }, 'Gagal menyimpan konfirmasi');
 }

@@ -1,27 +1,30 @@
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from './lib/supabaseClient';
-import type { FamilyRole, Participant, VoiceStory } from './types/archive';
-import { WelcomeRole } from './pages/WelcomeRole';
+import type { Participant, VoiceStory } from './types/archive';
+import { WelcomeRole, type EntryRole } from './pages/WelcomeRole';
 import { EyangHome } from './pages/EyangHome';
 import { FamilyFeed } from './pages/FamilyFeed';
 import { PresentationQR } from './pages/PresentationQR';
+import { SplashTutur } from './components/tutur/SplashTutur';
 
 interface SavedSession {
   participant: Participant;
   familyName: string;
 }
 
-const SESSION_KEY = 'rjt_active_session_v1';
+const SESSION_KEY = 'tutur_session_v1';
 
-function parseRoleFromUrl(): FamilyRole | null {
+/** QR "Eyang" → ?role=eyang, QR "Keluarga" → ?role=keluarga (tautan lama anak/cucu tetap jalan). */
+function parseRoleFromUrl(): EntryRole | null {
   if (typeof window === 'undefined') return null;
   const param = new URLSearchParams(window.location.search).get('role');
-  if (param === 'eyang' || param === 'anak' || param === 'cucu') return param;
+  if (param === 'eyang') return 'eyang';
+  if (param === 'keluarga' || param === 'anak' || param === 'cucu') return 'keluarga';
   return null;
 }
 
 export function App() {
-  const [urlRole, setUrlRole] = useState<FamilyRole | null>(() => parseRoleFromUrl());
+  const [urlRole, setUrlRole] = useState<EntryRole | null>(() => parseRoleFromUrl());
   const [showQRBoard, setShowQRBoard] = useState<boolean>(() => !parseRoleFromUrl());
   const [session, setSession] = useState<SavedSession | null>(() => {
     try {
@@ -31,6 +34,10 @@ export function App() {
       return null;
     }
   });
+  // Splash tulisan tangan setiap kali ponsel membuka Tutur (scan QR / muat ulang),
+  // tetapi tidak di layar presentasi.
+  const [showSplash, setShowSplash] = useState<boolean>(() => Boolean(parseRoleFromUrl() || session));
+  const finishSplash = useCallback(() => setShowSplash(false), []);
 
   const [members, setMembers] = useState<Participant[]>([]);
   const [stories, setStories] = useState<VoiceStory[]>([]);
@@ -106,6 +113,10 @@ export function App() {
     setStories([]);
   };
 
+  if (showSplash) {
+    return <SplashTutur onDone={finishSplash} />;
+  }
+
   // 1. Jika user sudah bergabung ke ruang keluarga
   if (session) {
     if (session.participant.role === 'eyang') {
@@ -140,6 +151,7 @@ export function App() {
         onSelectRoleDirect={(selectedRole) => {
           setUrlRole(selectedRole);
           setShowQRBoard(false);
+          setShowSplash(true);
         }}
       />
     );

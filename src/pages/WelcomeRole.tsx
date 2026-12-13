@@ -1,151 +1,163 @@
-import { useState } from 'react';
-import { HeartHandshake, ArrowRight, Shuffle, QrCode } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { ArrowRight, QrCode, Shuffle } from 'lucide-react';
 import type { FamilyRole, Participant } from '../types/archive';
 import { getRandomDefaultName, joinRandomFamilyPod } from '../lib/matchmaker';
+import { APP_NAME, APP_TAGLINE } from '../lib/tuturContent';
+import { ErrorNote, Page, PrimaryButton } from '../components/tutur/ui';
+
+/** Peran dari QR: Eyang, atau Keluarga (yang lalu memilih anak/cucu). */
+export type EntryRole = 'eyang' | 'keluarga';
 
 interface WelcomeRoleProps {
-  initialRole: FamilyRole | null;
+  initialRole: EntryRole | null;
   onJoined: (participant: Participant, familyName: string) => void;
   onOpenQRBoard: () => void;
 }
 
-const ROLE_INFO: Record<
-  FamilyRole,
-  { title: string; subtitle: string; question: string; badge: string }
-> = {
-  eyang: {
-    title: 'Generasi 1 • Eyang / Nenek',
-    subtitle: 'Bagikan kisah hidup dan petuah untuk anak cucu tanpa perlu mengetik rumit.',
-    question: 'Eyang ingin dipanggil apa?',
-    badge: 'Penutur Sejarah Keluarga',
-  },
-  anak: {
-    title: 'Generasi 2 • Anak',
-    subtitle: 'Dengarkan kisah Eyang, ajukan pertanyaan, dan bantu melengkapi arsip keluarga.',
-    question: 'Bapak / Ibu ingin dipanggil apa?',
-    badge: 'Penjaga Jembatan Generasi',
-  },
-  cucu: {
-    title: 'Generasi 3 • Cucu',
-    subtitle: 'Simak rekaman suara Eyang dalam ruang tenang tanpa gangguan metrik media sosial.',
-    question: 'Kamu ingin dipanggil apa?',
-    badge: 'Penerus Memori Keluarga',
-  },
+const FAMILY_CHOICES: { role: Exclude<FamilyRole, 'eyang'>; title: string; desc: string }[] = [
+  { role: 'anak', title: 'Saya anak', desc: 'Generasi kedua' },
+  { role: 'cucu', title: 'Saya cucu', desc: 'Generasi ketiga' },
+];
+
+const QUESTION: Record<FamilyRole, string> = {
+  eyang: 'Eyang ingin dipanggil apa?',
+  anak: 'Bapak / Ibu ingin dipanggil apa?',
+  cucu: 'Kamu ingin dipanggil apa?',
 };
 
 export function WelcomeRole({ initialRole, onJoined, onOpenQRBoard }: WelcomeRoleProps) {
-  const defaultRole: FamilyRole = initialRole || 'eyang';
-  const [role, setRole] = useState<FamilyRole>(defaultRole);
-  const [displayName, setDisplayName] = useState<string>(() => getRandomDefaultName(defaultRole));
+  const entry: EntryRole = initialRole ?? 'eyang';
+  const [role, setRole] = useState<FamilyRole>(entry === 'eyang' ? 'eyang' : 'cucu');
+  const [displayName, setDisplayName] = useState<string>(() =>
+    getRandomDefaultName(entry === 'eyang' ? 'eyang' : 'cucu')
+  );
   const [isJoining, setIsJoining] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleRoleSwitch = (nextRole: FamilyRole) => {
-    setRole(nextRole);
-    setDisplayName(getRandomDefaultName(nextRole));
+  const chooseFamilyRole = (next: FamilyRole) => {
+    setRole(next);
+    setDisplayName(getRandomDefaultName(next));
   };
 
-  const handleJoin = async (e: React.FormEvent) => {
+  const handleJoin = async (e: FormEvent) => {
     e.preventDefault();
     setIsJoining(true);
+    setError(null);
     try {
       const { participant, familyName } = await joinRandomFamilyPod(role, displayName);
       onJoined(participant, familyName);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal masuk ke ruang keluarga');
+      setError(err instanceof Error ? err.message : 'Gagal masuk ke ruang keluarga');
     } finally {
       setIsJoining(false);
     }
   };
 
-  const info = ROLE_INFO[role];
-
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col justify-between px-5 py-8">
-      <div>
-        {/* Baris Atas */}
-        <div className="flex items-center justify-between">
-          <div className="inline-flex items-center gap-2 rounded-full bg-sage/15 px-3.5 py-1.5 text-xs font-semibold text-sage">
-            <HeartHandshake className="h-4 w-4" />
-            <span>Rekam Jejak Tetua</span>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenQRBoard}
-            className="inline-flex items-center gap-1 rounded-full border border-charcoal/15 bg-paper px-3 py-1.5 text-xs font-medium text-charcoal/70 hover:text-charcoal"
-          >
-            <QrCode className="h-3.5 w-3.5" />
-            <span>Layar QR</span>
-          </button>
+    <div className="mx-auto flex min-h-screen max-w-md flex-col px-6 pb-8 pt-10">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="font-hand text-[56px] font-bold leading-none text-charcoal">{APP_NAME}</p>
+          <p className="font-hand text-[24px] text-mist">{APP_TAGLINE}</p>
         </div>
-
-        {/* Judul Utama */}
-        <div className="mt-7">
-          <span className="text-xs font-semibold uppercase tracking-wider text-terracotta">
-            {info.badge}
-          </span>
-          <h1 className="mt-1 text-2xl font-bold leading-tight text-charcoal">{info.title}</h1>
-          <p className="mt-2 text-sm leading-relaxed text-charcoal/75">{info.subtitle}</p>
-        </div>
-
-        {/* Pilihan Ganti Generasi (Jika dibuka tanpa parameter QR) */}
-        {!initialRole && (
-          <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl bg-paper p-1.5">
-            {(['eyang', 'anak', 'cucu'] as FamilyRole[]).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => handleRoleSwitch(r)}
-                className={`rounded-xl py-2 text-xs font-semibold capitalize transition ${
-                  role === r
-                    ? 'bg-charcoal text-cream shadow-sm'
-                    : 'text-charcoal/70 hover:text-charcoal'
-                }`}
-              >
-                {r === 'eyang' ? 'Gen 1: Eyang' : r === 'anak' ? 'Gen 2: Anak' : 'Gen 3: Cucu'}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Form Nama Panggilan */}
-        <form onSubmit={handleJoin} className="mt-6 rounded-3xl border border-charcoal/10 bg-paper p-6 shadow-sm">
-          <label className="block text-base font-bold text-charcoal">{info.question}</label>
-          <p className="mt-1 text-xs text-charcoal/60">
-            Nama sudah diisi otomatis agar bisa langsung masuk, atau silakan ubah sesuai nama Anda.
-          </p>
-
-          <div className="mt-4 flex gap-2">
-            <input
-              type="text"
-              required
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full rounded-2xl border border-charcoal/20 bg-cream px-4 py-3.5 text-base font-semibold text-charcoal focus:border-terracotta focus:outline-none"
-              placeholder="Masukkan nama panggilan..."
-            />
-            <button
-              type="button"
-              onClick={() => setDisplayName(getRandomDefaultName(role))}
-              className="flex shrink-0 items-center justify-center rounded-2xl border border-charcoal/20 bg-cream px-3.5 text-charcoal/70 hover:text-charcoal"
-              title="Acak nama lain"
-            >
-              <Shuffle className="h-5 w-5" />
-            </button>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isJoining}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-terracotta py-4 text-base font-bold text-white shadow-md transition hover:bg-terracotta/90 disabled:opacity-50"
-          >
-            <span>{isJoining ? 'Menyiapkan Ruang Keluarga...' : 'Masuk Ruang Keluarga'}</span>
-            <ArrowRight className="h-5 w-5" />
-          </button>
-        </form>
+        <button
+          type="button"
+          onClick={onOpenQRBoard}
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-card px-3.5 text-[14px] font-medium text-mist hover:text-charcoal"
+        >
+          <QrCode className="h-4 w-4" />
+          Layar QR
+        </button>
       </div>
 
-      <p className="mt-8 text-center text-xs text-charcoal/50">
-        Sistem otomatis memasangkan Anda ke ruang keluarga aktif tanpa perlu akun atau kata sandi.
+      <div className="mt-8 animate-fade-up">
+        {entry === 'eyang' ? (
+          <>
+            <h1 className="text-[26px] font-bold leading-tight text-charcoal">Selamat datang, Eyang.</h1>
+            <p className="mt-2 text-[18px] leading-relaxed text-mist">
+              Bagikan kisah hidup untuk anak dan cucu. Cukup bicara, tidak perlu mengetik.
+            </p>
+          </>
+        ) : (
+          <>
+            <h1 className="text-[26px] font-bold leading-tight text-charcoal">Selamat datang di ruang keluarga.</h1>
+            <p className="mt-2 text-[18px] leading-relaxed text-mist">
+              Dengarkan cerita Eyang, kirim pertanyaan, dan bantu melengkapi kenangannya.
+            </p>
+            <div className="mt-6 grid grid-cols-2 gap-3" role="radiogroup" aria-label="Saya adalah">
+              {FAMILY_CHOICES.map((choice) => {
+                const active = role === choice.role;
+                return (
+                  <button
+                    key={choice.role}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => chooseFamilyRole(choice.role)}
+                    className={`min-h-[88px] rounded-[18px] border-2 px-4 py-3 text-left transition ${
+                      active ? 'border-charcoal bg-charcoal text-cream' : 'border-line bg-card text-charcoal hover:border-charcoal/40'
+                    }`}
+                  >
+                    <span className="block font-hand text-[30px] font-bold leading-none">{choice.title}</span>
+                    <span className={`mt-1 block text-[15px] ${active ? 'text-cream/80' : 'text-mist'}`}>{choice.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        <form onSubmit={handleJoin} className="mt-6">
+          <Page>
+            <label htmlFor="display-name" className="block text-[18px] font-bold text-charcoal">
+              {QUESTION[role]}
+            </label>
+            <div className="mt-3 flex gap-2">
+              <input
+                id="display-name"
+                type="text"
+                required
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                className="min-h-[56px] w-full rounded-[14px] border-2 border-line bg-cream px-4 text-[19px] font-semibold text-charcoal focus:border-pine focus:outline-none"
+                placeholder="Nama panggilan"
+              />
+              <button
+                type="button"
+                onClick={() => setDisplayName(getRandomDefaultName(role))}
+                className="flex min-h-[56px] min-w-[56px] items-center justify-center rounded-[14px] border-2 border-line bg-cream text-mist hover:text-charcoal"
+                aria-label="Acak nama lain"
+                title="Acak nama lain"
+              >
+                <Shuffle className="h-5 w-5" />
+              </button>
+            </div>
+            <PrimaryButton
+              type="submit"
+              disabled={isJoining}
+              className="mt-5"
+              size="lg"
+            >
+              {isJoining ? (
+                'Menyiapkan ruang keluarga…'
+              ) : (
+                <>
+                  Masuk <ArrowRight className="h-5 w-5" strokeWidth={2.6} />
+                </>
+              )}
+            </PrimaryButton>
+          </Page>
+        </form>
+
+        {error && (
+          <div className="mt-4">
+            <ErrorNote>{error}</ErrorNote>
+          </div>
+        )}
+      </div>
+
+      <p className="mt-auto pt-8 text-center text-[14px] text-mist">
+        Tanpa akun dan kata sandi. Kamu akan dipasangkan otomatis ke ruang keluarga yang aktif.
       </p>
     </div>
   );

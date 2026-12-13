@@ -46,6 +46,28 @@ Browser ponsel hanya mengizinkan mikrofon di **HTTPS**, jadi `npm run dev -- --h
 
 Jika mikrofon tetap tidak tersedia, setiap layar rekam punya tombol **Gunakan simulasi suara (demo)**.
 
+## Pohon Tutur (layar proyektor)
+
+Tombol **Lihat Pohon Tutur** di layar presentasi (atau `/?view=pohon`) membuka pohon 3D semua keluarga. Klik nama keluarga di daftar kanan, atau nama siapa pun di pohon, untuk membuka **isi keluarga**: silsilah (Eyang → anak → cucu) dan semua rekamannya, yang bisa langsung diputar. Rekaman yang masuk selama layar terbuka ditandai **Baru** dan muncul sebagai notifikasi.
+
+## Reset data demo (khusus admin)
+
+Menghapus keluarga beserta anggota, cerita, dan file suaranya. Jalankan dari laptop admin:
+
+1. Ambil kunci rahasia di **Supabase → Project Settings → API Keys** (*secret* / *service_role*), lalu tambahkan ke `.env.local`:
+   ```
+   SUPABASE_SERVICE_ROLE_KEY=...
+   ```
+   Tanpa awalan `VITE_`, jadi kunci ini tidak pernah ikut ke aplikasi. Jangan masukkan ke Vercel/Netlify.
+2. Jalankan:
+   ```bash
+   npm run admin:reset -- --dry-run   # lihat dulu apa yang akan dihapus
+   npm run admin:reset                # hapus semua (ketik HAPUS untuk konfirmasi)
+   npm run admin:reset -- --keep 3    # simpan 3 keluarga terbaru, hapus sisanya
+   ```
+
+Ponsel yang keluarganya terhapus otomatis kembali ke layar masuk.
+
 ## Struktur
 
 - `src/App.tsx` – splash, layar presentasi, selamat datang, dan pemilihan aplikasi per peran

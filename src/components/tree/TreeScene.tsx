@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
-import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
-import { Vector3 } from "three";
-import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import type { TreeLayout, Vec3 } from "./layout";
-import { Branch } from "./Branch";
-import { MemberNode } from "./MemberNode";
-import { Atmosphere } from "./Atmosphere";
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
+import { Vector3 } from 'three';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import type { NodeSpec, TreeLayout, Vec3 } from './layout';
+import { Branch } from './Branch';
+import { MemberNode } from './MemberNode';
+import { Atmosphere } from './Atmosphere';
 
 const HOME_TARGET = new Vector3(0, 4.6, 0);
 const IDLE_RESUME_MS = 5000;
@@ -17,6 +17,8 @@ interface TreeSceneProps {
   births: RefObject<Map<string, number>>;
   focus: Vec3 | null;
   onFocus: (point: Vec3 | null) => void;
+  /** Simpul anggota diklik: terbang ke sana dan buka isi keluarganya. */
+  onSelectNode: (spec: NodeSpec) => void;
 }
 
 /** Terbang halus ke titik fokus (keluarga/anggota yang diklik). */
@@ -53,7 +55,7 @@ function CameraRig({ focus }: { focus: Vec3 | null }) {
   return null;
 }
 
-export function TreeScene({ layout, births, focus, onFocus }: TreeSceneProps) {
+export function TreeScene({ layout, births, focus, onFocus, onSelectNode }: TreeSceneProps) {
   // Berputar pelan sendiri; berhenti saat disentuh dan lanjut setelah 5 detik diam.
   const [interacting, setInteracting] = useState(false);
   const idleTimer = useRef<number | undefined>(undefined);
@@ -65,11 +67,11 @@ export function TreeScene({ layout, births, focus, onFocus }: TreeSceneProps) {
       <Canvas
         camera={{ position: [0, 5.5, 17.5], fov: 50, near: 0.1, far: 200 }}
         dpr={[1, 1.75]}
-        gl={{ antialias: true, powerPreference: "high-performance" }}
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
         onPointerMissed={() => onFocus(null)}
       >
-        <color attach="background" args={["#04121b"]} />
-        <fogExp2 attach="fog" args={["#0b2f3d", 0.028]} />
+        <color attach="background" args={['#04121b']} />
+        <fogExp2 attach="fog" args={['#0b2f3d', 0.028]} />
 
         <Atmosphere />
 
@@ -77,13 +79,7 @@ export function TreeScene({ layout, births, focus, onFocus }: TreeSceneProps) {
           <Branch key={b.key} spec={b} births={births} />
         ))}
         {layout.nodes.map((n) => (
-          <MemberNode
-            key={n.key}
-            spec={n}
-            births={births}
-            labelLayer={labelLayer}
-            onFocus={(s) => onFocus(s.position)}
-          />
+          <MemberNode key={n.key} spec={n} births={births} labelLayer={labelLayer} onFocus={onSelectNode} />
         ))}
 
         <OrbitControls
@@ -104,29 +100,18 @@ export function TreeScene({ layout, births, focus, onFocus }: TreeSceneProps) {
           }}
           onEnd={() => {
             window.clearTimeout(idleTimer.current);
-            idleTimer.current = window.setTimeout(
-              () => setInteracting(false),
-              IDLE_RESUME_MS,
-            );
+            idleTimer.current = window.setTimeout(() => setInteracting(false), IDLE_RESUME_MS);
           }}
         />
         <CameraRig focus={focus} />
 
         <EffectComposer multisampling={0}>
-          <Bloom
-            mipmapBlur
-            intensity={1.15}
-            luminanceThreshold={0.22}
-            luminanceSmoothing={0.35}
-          />
+          <Bloom mipmapBlur intensity={1.15} luminanceThreshold={0.22} luminanceSmoothing={0.35} />
           <Vignette offset={0.28} darkness={0.75} />
         </EffectComposer>
       </Canvas>
       {/* Label nama: di atas kanvas, di bawah panel (z-index terkurung di lapisan ini). */}
-      <div
-        ref={labelLayer}
-        className="pointer-events-none absolute inset-0 z-[1] overflow-hidden"
-      />
+      <div ref={labelLayer} className="pointer-events-none absolute inset-0 z-[1] overflow-hidden" />
     </div>
   );
 }

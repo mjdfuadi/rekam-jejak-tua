@@ -66,7 +66,7 @@ function RoleApp() {
   const [members, setMembers] = useState<Participant[]>([]);
   const [stories, setStories] = useState<VoiceStory[]>([]);
 
-  const fetchFamilyData = useCallback(async (familyId: string) => {
+  const fetchFamilyData = useCallback(async (familyId: string, participantId?: string) => {
     const [membersRes, storiesRes] = await Promise.all([
       supabase
         .from('participants')
@@ -80,6 +80,14 @@ function RoleApp() {
         .order('created_at', { ascending: false }),
     ]);
 
+    // Keluarga ini sudah dihapus admin (reset demo): kembali ke layar masuk.
+    if (membersRes.data && participantId && !membersRes.data.some((m) => m.id === participantId)) {
+      sessionStorage.removeItem(SESSION_KEY);
+      setSession(null);
+      setMembers([]);
+      setStories([]);
+      return;
+    }
     if (membersRes.data) setMembers(membersRes.data as Participant[]);
     if (storiesRes.data) setStories(storiesRes.data as VoiceStory[]);
   }, []);
@@ -87,7 +95,8 @@ function RoleApp() {
   useEffect(() => {
     if (!session) return;
     const familyId = session.participant.family_id;
-    fetchFamilyData(familyId);
+    const participantId = session.participant.id;
+    fetchFamilyData(familyId, participantId);
 
     // Dengarkan perubahan cerita suara & anggota baru secara real-time
     const channel = supabase
@@ -101,7 +110,7 @@ function RoleApp() {
           filter: `family_id=eq.${familyId}`,
         },
         () => {
-          fetchFamilyData(familyId);
+          fetchFamilyData(familyId, participantId);
         }
       )
       .on(
@@ -113,7 +122,7 @@ function RoleApp() {
           filter: `family_id=eq.${familyId}`,
         },
         () => {
-          fetchFamilyData(familyId);
+          fetchFamilyData(familyId, participantId);
         }
       )
       .subscribe();
@@ -151,7 +160,7 @@ function RoleApp() {
           members={members}
           stories={stories}
           onLeave={handleLeave}
-          onStorySaved={() => fetchFamilyData(session.participant.family_id)}
+          onStorySaved={() => fetchFamilyData(session.participant.family_id, session.participant.id)}
         />
       );
     }
@@ -163,7 +172,7 @@ function RoleApp() {
         members={members}
         stories={stories}
         onLeave={handleLeave}
-        onStorySaved={() => fetchFamilyData(session.participant.family_id)}
+        onStorySaved={() => fetchFamilyData(session.participant.family_id, session.participant.id)}
       />
     );
   }

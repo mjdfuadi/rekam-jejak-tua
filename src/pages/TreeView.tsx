@@ -316,7 +316,7 @@ export function TreeView() {
       {/* Bawah: petunjuk, kembali, QR kecil */}
       <div className="absolute bottom-6 left-8 z-10 flex items-center gap-4">
         <a
-          href="/"
+          href="/?view=layar"
           className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/15 bg-[#04121b]/60 px-4 text-[15px] text-[#d8f3ec] backdrop-blur transition hover:bg-white/10"
         >
           <ArrowLeft className="h-4 w-4" /> Layar QR

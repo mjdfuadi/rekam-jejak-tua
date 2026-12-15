@@ -6,10 +6,6 @@ import type { VoiceStory } from '../types/archive';
 import type { EntryRole } from './WelcomeRole';
 import { APP_NAME, APP_TAGLINE, formatYear, storyTitle, timeAgo } from '../lib/tuturContent';
 
-interface PresentationQRProps {
-  onSelectRoleDirect: (role: EntryRole) => void;
-}
-
 const QR_CARDS: { role: EntryRole; title: string; desc: string; accent: string }[] = [
   {
     role: 'eyang',
@@ -35,7 +31,8 @@ function feedVerb(s: FeedStory): string {
   return s.topic === 'Tanya Eyang' ? 'bertanya ke Eyang' : 'membalas cerita';
 }
 
-export function PresentationQR({ onSelectRoleDirect }: PresentationQRProps) {
+/** Layar proyektor (?view=layar). Tidak ditautkan dari layar peserta. */
+export function PresentationQR() {
   const [stats, setStats] = useState({ families: 0, participants: 0, stories: 0 });
   const [feed, setFeed] = useState<FeedStory[]>([]);
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -121,14 +118,15 @@ export function PresentationQR({ onSelectRoleDirect }: PresentationQRProps) {
                 <QRCodeSVG value={url} size={230} fgColor="#2C2825" bgColor="#FFFFFF" />
               </div>
               <p className="w-full truncate font-mono text-[12px] text-mist">{url}</p>
-              <button
-                type="button"
-                onClick={() => onSelectRoleDirect(card.role)}
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener"
                 className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line px-4 text-[14px] font-semibold text-charcoal transition hover:bg-paper"
               >
                 <Smartphone className="h-4 w-4" />
-                Coba di layar ini
-              </button>
+                Coba di tab baru
+              </a>
             </section>
           );
         })}

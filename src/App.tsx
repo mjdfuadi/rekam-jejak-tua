@@ -10,8 +10,9 @@ import { SplashTutur } from './components/tutur/SplashTutur';
 // Pohon 3D hanya diunduh di layar proyektor, bukan di ponsel peserta.
 const TreeView = lazy(() => import('./pages/TreeView'));
 
-function isTreeView(): boolean {
-  return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'pohon';
+/** Layar proyektor punya alamat sendiri: ?view=layar (dua QR) dan ?view=pohon. Alamat lain = layar peserta. */
+function parseViewFromUrl(): string | null {
+  return typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('view');
 }
 
 interface SavedSession {
@@ -31,7 +32,9 @@ function parseRoleFromUrl(): EntryRole | null {
 }
 
 export function App() {
-  if (isTreeView()) {
+  const view = parseViewFromUrl();
+  if (view === 'layar') return <PresentationQR />;
+  if (view === 'pohon') {
     return (
       <Suspense
         fallback={
@@ -49,7 +52,6 @@ export function App() {
 
 function RoleApp() {
   const [urlRole, setUrlRole] = useState<EntryRole | null>(() => parseRoleFromUrl());
-  const [showQRBoard, setShowQRBoard] = useState<boolean>(() => !parseRoleFromUrl());
   const [session, setSession] = useState<SavedSession | null>(() => {
     try {
       const raw = sessionStorage.getItem(SESSION_KEY);
@@ -58,9 +60,8 @@ function RoleApp() {
       return null;
     }
   });
-  // Splash tulisan tangan setiap kali ponsel membuka Tutur (scan QR / muat ulang),
-  // tetapi tidak di layar presentasi.
-  const [showSplash, setShowSplash] = useState<boolean>(() => Boolean(parseRoleFromUrl() || session));
+  // Splash tulisan tangan setiap kali ponsel membuka Tutur (scan QR / muat ulang).
+  const [showSplash, setShowSplash] = useState<boolean>(true);
   const finishSplash = useCallback(() => setShowSplash(false), []);
 
   const [members, setMembers] = useState<Participant[]>([]);
@@ -136,12 +137,12 @@ function RoleApp() {
     const nextSession = { participant, familyName };
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
     setSession(nextSession);
-    setShowQRBoard(false);
   };
 
   const handleLeave = () => {
     sessionStorage.removeItem(SESSION_KEY);
     setSession(null);
+    setUrlRole(null); // "Ganti peran": tawarkan semua peran, bukan hanya peran dari QR.
     setMembers([]);
     setStories([]);
   };
@@ -177,25 +178,11 @@ function RoleApp() {
     );
   }
 
-  // 2. Jika dibuka dari layar proyektor tanpa parameter ?role=
-  if (showQRBoard) {
-    return (
-      <PresentationQR
-        onSelectRoleDirect={(selectedRole) => {
-          setUrlRole(selectedRole);
-          setShowQRBoard(false);
-          setShowSplash(true);
-        }}
-      />
-    );
-  }
-
-  // 3. Layar masuk cepat setelah scan QR (?role=eyang / anak / cucu)
+  // 2. Layar masuk: langsung sesuai QR (?role=), atau pilih peran bila dibuka tanpa QR
   return (
     <WelcomeRole
       initialRole={urlRole}
       onJoined={handleJoined}
-      onOpenQRBoard={() => setShowQRBoard(true)}
     />
   );
 }

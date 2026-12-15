@@ -6,11 +6,11 @@ Prototipe ini dirancang untuk **demo di depan audiens**: layar presentasi menamp
 
 ## Alur demo
 
-1. Buka aplikasi **tanpa** `?role=` di laptop/proyektor → **layar presentasi** dengan dua QR:
+1. Buka **`/?view=layar`** di laptop/proyektor → **layar presentasi** dengan dua QR (layar ini tidak ditautkan dari ponsel peserta):
    - **Eyang** → `/?role=eyang`
    - **Keluarga** → `/?role=keluarga` (lalu memilih *Saya anak* / *Saya cucu*)
 2. Setiap ponsel yang memindai melihat **splash tulisan tangan** "Tutur", lalu layar selamat datang (nama sudah terisi, cukup ketuk **Masuk**).
-3. Pengguna dipasangkan otomatis ke ruang keluarga (maks. 1 Eyang, 2 anak, 2 cucu per keluarga).
+3. Alamat utama `/` tanpa QR juga membuka layar selamat datang, dengan pilihan Eyang / anak / cucu. Pengguna dipasangkan otomatis ke ruang keluarga (maks. 1 Eyang, 2 anak, 2 cucu per keluarga).
 4. Layar presentasi menampilkan statistik dan **cerita yang baru masuk** secara langsung (diperbarui tiap 5 detik).
 
 | Eyang | Keluarga (anak & cucu) |
@@ -42,7 +42,7 @@ Tabel yang dipakai: `families`, `participants`, `voice_stories`, dan bucket stor
 
 ## Hari demo: wajib HTTPS
 
-Browser ponsel hanya mengizinkan mikrofon di **HTTPS**, jadi `npm run dev -- --host` lewat Wi-Fi lokal tidak bisa merekam. Deploy ke Vercel atau Netlify (gratis), isi dua variabel Supabase di atas sebagai environment variable, lalu buka layar presentasi dari URL tersebut. QR otomatis memakai alamat situs yang sedang dibuka.
+Browser ponsel hanya mengizinkan mikrofon di **HTTPS**, jadi `npm run dev -- --host` lewat Wi-Fi lokal tidak bisa merekam. Deploy ke Vercel atau Netlify (gratis), isi dua variabel Supabase di atas sebagai environment variable, lalu buka layar presentasi (`/?view=layar`) dari URL tersebut. QR otomatis memakai alamat situs yang sedang dibuka.
 
 Jika mikrofon tetap tidak tersedia, setiap layar rekam punya tombol **Gunakan simulasi suara (demo)**.
 

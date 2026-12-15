@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRight, QrCode, Shuffle } from 'lucide-react';
+import { ArrowRight, Shuffle } from 'lucide-react';
 import type { FamilyRole, Participant } from '../types/archive';
 import { getRandomDefaultName, joinRandomFamilyPod } from '../lib/matchmaker';
 import { APP_NAME, APP_TAGLINE } from '../lib/tuturContent';
@@ -9,14 +9,24 @@ import { ErrorNote, Page, PrimaryButton } from '../components/tutur/ui';
 export type EntryRole = 'eyang' | 'keluarga';
 
 interface WelcomeRoleProps {
+  /** null = dibuka tanpa QR: pengguna memilih sendiri di antara semua peran. */
   initialRole: EntryRole | null;
   onJoined: (participant: Participant, familyName: string) => void;
-  onOpenQRBoard: () => void;
 }
 
-const FAMILY_CHOICES: { role: Exclude<FamilyRole, 'eyang'>; title: string; desc: string }[] = [
+interface RoleChoice {
+  role: FamilyRole;
+  title: string;
+  desc: string;
+}
+
+const FAMILY_CHOICES: RoleChoice[] = [
   { role: 'anak', title: 'Saya anak', desc: 'Generasi kedua' },
   { role: 'cucu', title: 'Saya cucu', desc: 'Generasi ketiga' },
+];
+const ALL_CHOICES: RoleChoice[] = [
+  { role: 'eyang', title: 'Saya Eyang', desc: 'Berbagi kisah hidup dengan suara' },
+  ...FAMILY_CHOICES,
 ];
 
 const QUESTION: Record<FamilyRole, string> = {
@@ -25,16 +35,14 @@ const QUESTION: Record<FamilyRole, string> = {
   cucu: 'Kamu ingin dipanggil apa?',
 };
 
-export function WelcomeRole({ initialRole, onJoined, onOpenQRBoard }: WelcomeRoleProps) {
-  const entry: EntryRole = initialRole ?? 'eyang';
-  const [role, setRole] = useState<FamilyRole>(entry === 'eyang' ? 'eyang' : 'cucu');
-  const [displayName, setDisplayName] = useState<string>(() =>
-    getRandomDefaultName(entry === 'eyang' ? 'eyang' : 'cucu')
-  );
+export function WelcomeRole({ initialRole, onJoined }: WelcomeRoleProps) {
+  const choices = initialRole === null ? ALL_CHOICES : FAMILY_CHOICES;
+  const [role, setRole] = useState<FamilyRole>(initialRole === 'eyang' ? 'eyang' : 'cucu');
+  const [displayName, setDisplayName] = useState<string>(() => getRandomDefaultName(role));
   const [isJoining, setIsJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const chooseFamilyRole = (next: FamilyRole) => {
+  const chooseRole = (next: FamilyRole) => {
     setRole(next);
     setDisplayName(getRandomDefaultName(next));
   };
@@ -55,23 +63,13 @@ export function WelcomeRole({ initialRole, onJoined, onOpenQRBoard }: WelcomeRol
 
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col px-6 pb-8 pt-10">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="font-hand text-[56px] font-bold leading-none text-charcoal">{APP_NAME}</p>
-          <p className="font-hand text-[24px] text-mist">{APP_TAGLINE}</p>
-        </div>
-        <button
-          type="button"
-          onClick={onOpenQRBoard}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-line bg-card px-3.5 text-[14px] font-medium text-mist hover:text-charcoal"
-        >
-          <QrCode className="h-4 w-4" />
-          Layar QR
-        </button>
+      <div>
+        <p className="font-hand text-[56px] font-bold leading-none text-charcoal">{APP_NAME}</p>
+        <p className="font-hand text-[24px] text-mist">{APP_TAGLINE}</p>
       </div>
 
       <div className="mt-8 animate-fade-up">
-        {entry === 'eyang' ? (
+        {initialRole === 'eyang' ? (
           <>
             <h1 className="text-[26px] font-bold leading-tight text-charcoal">Selamat datang, Eyang.</h1>
             <p className="mt-2 text-[18px] leading-relaxed text-mist">
@@ -82,10 +80,12 @@ export function WelcomeRole({ initialRole, onJoined, onOpenQRBoard }: WelcomeRol
           <>
             <h1 className="text-[26px] font-bold leading-tight text-charcoal">Selamat datang di ruang keluarga.</h1>
             <p className="mt-2 text-[18px] leading-relaxed text-mist">
-              Dengarkan cerita Eyang, kirim pertanyaan, dan bantu melengkapi kenangannya.
+              {initialRole === null
+                ? 'Pilih peranmu untuk mulai berbagi dan mendengarkan cerita.'
+                : 'Dengarkan cerita Eyang, kirim pertanyaan, dan bantu melengkapi kenangannya.'}
             </p>
             <div className="mt-6 grid grid-cols-2 gap-3" role="radiogroup" aria-label="Saya adalah">
-              {FAMILY_CHOICES.map((choice) => {
+              {choices.map((choice) => {
                 const active = role === choice.role;
                 return (
                   <button
@@ -93,8 +93,8 @@ export function WelcomeRole({ initialRole, onJoined, onOpenQRBoard }: WelcomeRol
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    onClick={() => chooseFamilyRole(choice.role)}
-                    className={`min-h-[88px] rounded-[18px] border-2 px-4 py-3 text-left transition ${
+                    onClick={() => chooseRole(choice.role)}
+                    className={`${choice.role === 'eyang' ? 'col-span-2 ' : ''}min-h-[88px] rounded-[18px] border-2 px-4 py-3 text-left transition ${
                       active ? 'border-charcoal bg-charcoal text-cream' : 'border-line bg-card text-charcoal hover:border-charcoal/40'
                     }`}
                   >
